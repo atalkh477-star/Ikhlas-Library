@@ -18,44 +18,24 @@ jobs:
       - name: Check V4 ZIP
         run: |
           ZIP="IkhlasLibrary_4.0.0_Professional_Source.zip"
-          if [ ! -f "$ZIP" ]; then
-            echo "V4 ZIP file not found!"
-            ls -lah
+          test -f "$ZIP" || {
+            echo "V4 ZIP not found!"
             exit 1
-          fi
+          }
 
-      - name: Extract V4 Project
+      - name: Extract Project
         run: |
           mkdir -p /tmp/ikhlas-v4
-          unzip -q "IkhlasLibrary_4.0.0_Professional_Source.zip" -d /tmp/ikhlas-v4
+          unzip -q IkhlasLibrary_4.0.0_Professional_Source.zip -d /tmp/ikhlas-v4
+
           PROJECT_DIR=$(find /tmp/ikhlas-v4 -name settings.gradle -printf '%h\n' | head -n 1)
+
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Android project not found!"
+            echo "Project settings.gradle not found!"
             exit 1
           fi
+
           cp -a "$PROJECT_DIR"/. "$GITHUB_WORKSPACE"/
-
-      - name: Fix Java and Kotlin Version
-        run: |
-          if [ ! -f app/build.gradle ]; then
-            echo "App module build.gradle not found!"
-            exit 1
-          fi
-
-          cat >> app/build.gradle <<'EOF'
-
-          // Ikhlas Library automatic JVM compatibility fix
-          tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-              sourceCompatibility = '17'
-              targetCompatibility = '17'
-          }
-
-          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          }
-          EOF
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -68,8 +48,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Fix JVM Targets
+        run: |
+          test -f app/build.gradle || {
+            echo "app/build.gradle not found!"
+            exit 1
+          }
+
+          cat >> app/build.gradle <<'EOF'
+
+          tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+              sourceCompatibility = '17'
+              targetCompatibility = '17'
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          EOF
+
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
